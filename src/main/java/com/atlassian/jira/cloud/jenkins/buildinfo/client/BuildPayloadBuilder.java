@@ -3,16 +3,16 @@ package com.atlassian.jira.cloud.jenkins.buildinfo.client;
 import com.atlassian.jira.cloud.jenkins.buildinfo.client.model.Builds;
 import com.atlassian.jira.cloud.jenkins.buildinfo.client.model.JiraBuildInfo;
 import com.atlassian.jira.cloud.jenkins.buildinfo.client.model.TestInfo;
-import com.atlassian.jira.cloud.jenkins.buildinfo.service.JiraBuildInfoRequest;
 import com.atlassian.jira.cloud.jenkins.deploymentinfo.client.model.State;
+import hudson.AbortException;
 import hudson.model.Run;
 import hudson.tasks.junit.TestResultAction;
-import org.jenkinsci.plugins.workflow.support.steps.build.RunWrapper;
-
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import org.jenkinsci.plugins.displayurlapi.DisplayURLProvider;
+import org.jenkinsci.plugins.workflow.support.steps.build.RunWrapper;
 
 public final class BuildPayloadBuilder {
 
@@ -59,7 +59,7 @@ public final class BuildPayloadBuilder {
                             .withDisplayName(buildWrapper.getFullProjectName())
                             .withUpdateSequenceNumber(Instant.now().getEpochSecond())
                             .withLabel(buildWrapper.getDisplayName())
-                            .withUrl(buildWrapper.getAbsoluteUrl())
+                            .withUrl(resolveBuildUrl(build, buildWrapper))
                             .withState(jiraState.value)
                             .withLastUpdated(Instant.now().toString())
                             .withIssueKeys(issueKeys)
@@ -68,5 +68,18 @@ public final class BuildPayloadBuilder {
         } catch (final IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private static String resolveBuildUrl(final Run<?, ?> build, final RunWrapper buildWrapper)
+            throws AbortException {
+        try {
+            final String runUrl = DisplayURLProvider.get().getRunURL(build);
+            if (runUrl != null && !runUrl.isEmpty()) {
+                return runUrl;
+            }
+        } catch (final IllegalStateException ignored) {
+            // Jenkins instance not initialized in unit tests
+        }
+        return buildWrapper.getAbsoluteUrl();
     }
 }
